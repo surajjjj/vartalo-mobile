@@ -2,14 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../crm_models.dart' show priorityName;
 import '../inbox_models.dart';
 import '../models.dart';
 import '../state.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'customer.dart';
 import 'inbox.dart';
 import 'staff.dart';
+import 'tasks.dart';
+import 'tickets.dart';
 
 typedef _Info = ({Json contact, InboxOptions options});
 
@@ -42,10 +46,8 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> with Submit {
     if (id != null && id != (current ?? _none)) await _change({field: id == _none ? null : id});
   }
 
-  static String priorityName(String p) => switch (p) { 'low' => t('कम', 'Low'), 'high' => t('ज़्यादा', 'High'), 'urgent' => t('बहुत ज़रूरी', 'Urgent'), _ => t('सामान्य', 'Normal') };
-
   Future<void> _tags(InboxOptions o) async {
-    final ids = await showSheet<List<String>>(context, title: t('टैग', 'Tags'), child: _TagForm(all: o.tags, chosen: {for (final x in _c.tags) x.id}));
+    final ids = await showSheet<List<String>>(context, title: t('टैग', 'Tags'), child: TagForm(all: o.tags, chosen: {for (final x in _c.tags) x.id}));
     if (ids != null) await _change({'tag_ids': ids});
   }
 
@@ -107,6 +109,20 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> with Submit {
                 Row2(icon: Icons.sell_outlined, title: t('टैग', 'Tags'), value: _c.tags.isEmpty ? t('कोई नहीं', 'None') : _c.tags.map((x) => x.name).join(', '), onTap: reply ? () => _tags(o) : null),
               Row2(icon: Icons.chat_outlined, title: t('किस नंबर पर', 'Your number'), value: _c.channel.address ?? _c.channel.name),
             ]),
+            if (app.can('crm.view') || app.can('tickets.edit')) ...[
+              SectionTitle(t('आगे का काम', 'What next')),
+              Panel(children: [
+                if (app.can('crm.view')) Row2(icon: Icons.contacts_outlined, title: t('ग्राहक का पूरा रिकॉर्ड', 'Full customer record'), subtitle: t('सौदे, काम, टिकट और इतिहास', 'Deals, tasks, tickets and history'), onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CustomerScreen(_c.contactId, name: name))).then((_) => _page.currentState?.reload())),
+                if (app.can('crm.edit')) Row2(icon: Icons.add_task_rounded, title: t('काम जोड़ें', 'Add a task'), onTap: () async {
+                    final ok = await editTask(context, contact: Named({'id': _c.contactId, 'name': name}));
+                    if (ok && context.mounted) toast(context, t('काम जोड़ दिया', 'Task added'));
+                  }),
+                if (app.can('tickets.edit')) Row2(icon: Icons.confirmation_number_outlined, title: t('टिकट बनाएँ', 'Make a ticket'), onTap: () async {
+                    final x = await newTicket(context, conversationId: _c.id);
+                    if (x != null && context.mounted) toast(context, t('टिकट #${x.number} बन गया', 'Ticket #${x.number} is made'));
+                  }),
+              ]),
+            ],
             SectionTitle(t('ग्राहक', 'Customer')),
             Panel(children: [
               _edit(t('नाम', 'Name'), 'name', contact, reply, 100),
@@ -150,16 +166,16 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> with Submit {
   }
 }
 
-class _TagForm extends StatefulWidget {
-  const _TagForm({required this.all, required this.chosen});
+class TagForm extends StatefulWidget {
+  const TagForm({super.key, required this.all, required this.chosen});
   final List<Tag> all;
   final Set<String> chosen;
 
   @override
-  State<_TagForm> createState() => _TagFormState();
+  State<TagForm> createState() => _TagFormState();
 }
 
-class _TagFormState extends State<_TagForm> {
+class _TagFormState extends State<TagForm> {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Panel(children: [

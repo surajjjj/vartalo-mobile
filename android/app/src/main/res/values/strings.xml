@@ -1,0 +1,4 @@
+<resources>
+    <string name="channel_chats">Chats</string>
+    <string name="channel_work">Tickets and reminders</string>
+</resources>

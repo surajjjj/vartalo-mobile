@@ -37,6 +37,15 @@ const _errors = <String, (String, String)>{
   'template_not_ready': ('यह टेम्पलेट अभी नहीं भेजा जा सकता।', 'This template cannot be sent yet.'),
   'not_retryable': ('यह मैसेज दोबारा नहीं भेजा जा सकता।', 'This message cannot be sent again.'),
   'taken': ('इस ग्राहक की चैट पहले से किसी साथी के पास है।', 'A colleague already has a chat with this customer.'),
+  'ai_failed': ('AI अभी जवाब नहीं दे पाया। थोड़ी देर बाद फिर कोशिश करें।', 'The AI could not answer. Try again in a while.'),
+  'ai_not_connected': ('AI अभी जुड़ा नहीं है। वेब पैनल की AI सेटिंग में इसे जोड़ें।', 'No AI is connected yet. Connect one in the AI settings of the web panel.'),
+  'ai_limit_reached': ('इस महीने के AI जवाब पूरे हो गए।', 'The AI answers of this month are used up.'),
+  'agent_not_ready': ('यह AI एजेंट अभी तैयार नहीं है।', 'This AI agent is not ready yet.'),
+  'decided': ('किसी साथी ने पहले ही फ़ैसला कर दिया।', 'A colleague has already decided.'),
+  'duplicate_contact': ('इस नंबर या ईमेल वाला ग्राहक पहले से है।', 'There is already a customer with this phone number or email.'),
+  'not_yours': ('आप सिर्फ़ अपने लिखे नोट बदल सकते हैं।', 'You can only change notes that you wrote.'),
+  'not_open': ('यह टिकट हल हो चुका है। पहले इसे फिर खोलें।', 'This ticket is solved. Open it again first.'),
+  'no_way': ('ग्राहक तक पहुँचने का यह तरीका अभी बंद है।', 'This way to the customer is closed now.'),
   'in_use': ('पहले इस विभाग की टीमें हटाएँ या दूसरे विभाग में डालें।', 'Move or delete the teams in this department first.'),
 };
 
@@ -96,6 +105,14 @@ String when(DateTime d) {
   if (gap.inHours < 24) return t('${gap.inHours} घंटे पहले', '${gap.inHours} h ago');
   if (gap.inDays < 7) return t('${gap.inDays} दिन पहले', '${gap.inDays} d ago');
   return date(d);
+}
+
+/// A day and time that may lie ahead: "Today, 5:30 PM".
+String moment(DateTime at) {
+  final d = at.toLocal(), now = DateTime.now();
+  final days = DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  final day = switch (days) { 0 => t('आज', 'Today'), 1 => t('आने वाला कल', 'Tomorrow'), -1 => t('बीता कल', 'Yesterday'), _ => DateFormat(d.year == now.year ? 'd MMM' : 'd MMM y', lang).format(d) };
+  return '$day, ${DateFormat('h:mm a', 'en').format(d)}';
 }
 
 String money(int minor, String currency) =>

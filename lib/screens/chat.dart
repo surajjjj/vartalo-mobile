@@ -9,12 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../crm_models.dart' show Approval, ChatAi;
 import '../inbox_models.dart';
 import '../models.dart' show listOf;
 import '../state.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'assist.dart';
 import 'chat_info.dart';
 import 'inbox.dart';
 import 'templates.dart';
@@ -51,6 +53,9 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
   bool _loaded = false, _older = false, _note = false, _gone = false, _reading = false;
   Message? _replyTo;
   DateTime _typed = DateTime(2000);
+
+  /// Null on a server without AI, or until it has answered.
+  ChatAi? _ai;
 
   @override
   void initState() {
@@ -96,6 +101,7 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
       });
       _watchWindow();
       _markRead();
+      _loadAi();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -103,6 +109,35 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
         if (!_loaded) _error = e;
       });
     }
+  }
+
+  Future<void> _loadAi() async {
+    try {
+      final r = await _api.get('/tenant/ai/chats/${_c.id}');
+      if (mounted) setState(() => _ai = ChatAi(r['data']));
+    } on ApiException {
+      // The chat works without it.
+    }
+  }
+
+  Future<void> _aiChange(String path, Json body, String done) async {
+    if (await act((api) => api.post(path, body), done: done) && mounted) _refresh();
+  }
+
+  Future<void> _startAi() async {
+    final agents = _ai!.agents;
+    final id = agents.length == 1 ? agents.first.id : await pickOne<String>(context, title: t('कौन-सा AI एजेंट', 'Which AI agent'), options: [for (final a in agents) (a.id, a.name)]);
+    if (id != null) await _aiChange('/tenant/ai/chats/${_c.id}/start', {'agent_id': id}, t('अब AI जवाब देगा', 'The AI answers now'));
+  }
+
+  Future<void> _assist() async {
+    final words = await chatAssist(context, _c, draft: _text.text.trim(), startAgent: _ai != null && !_ai!.active && _ai!.agents.isNotEmpty ? _startAi : null);
+    if (words == null || !mounted) return;
+    setState(() {
+      _text.text = words.text;
+      if (words.note) _note = true;
+    });
+    _focus.requestFocus();
   }
 
   /// Ids are in time order, so they sort the chat.
@@ -346,6 +381,11 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
                         },
                       ),
           ),
+          if (_loaded && !_gone && _ai != null) ...[
+            if (app.can('ai.approve')) for (final a in _ai!.approvals) _ApprovalBar(a, busy: busy, onDecide: (yes) => _aiChange('/tenant/ai/approvals/${a.id}', {'allow': yes}, yes ? t('मंज़ूरी दे दी', 'Allowed') : t('मना कर दिया', 'Refused'))),
+            if (_ai!.active)
+              _AiBar(_ai!.agent?.name ?? 'AI', onStop: reply && !busy ? () => _aiChange('/tenant/ai/chats/${_c.id}/stop', const {}, t('अब यह चैट आपके पास है', 'This chat is yours now')) : null),
+          ],
           if (_loaded && !_gone && reply) _composer(),
           if (app.planEnded) const PlanEndedBar(),
         ]),
@@ -386,6 +426,7 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
             _mode(t('ग्राहक को जवाब', 'Reply'), !_note, () => setState(() => _note = false)),
             _mode(t('अंदरूनी नोट', 'Private note'), _note, () => setState(() => _note = true)),
             const Spacer(),
+            IconButton(tooltip: t('AI से मदद', 'Ask the AI'), icon: Icon(Icons.auto_awesome_rounded, color: c.primary), onPressed: busy ? null : _assist),
             if (!_note && !closed)
               IconButton(tooltip: t('टेम्पलेट', 'Template'), icon: const Icon(Icons.article_outlined), onPressed: busy ? null : _template),
           ]),
@@ -451,6 +492,52 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
       );
 }
 
+/// Says that an AI answers this chat.
+class _AiBar extends StatelessWidget {
+  const _AiBar(this.name, {required this.onStop});
+  final String name;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Tones.of(context).goodSoft,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: Row(children: [
+            Icon(Icons.smart_toy_outlined, color: Tones.of(context).good),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t('$name (AI) जवाब दे रहा है', '$name (AI) is answering'), style: Theme.of(context).textTheme.titleSmall!.copyWith(color: Tones.of(context).good))),
+            if (onStop != null) TextButton(onPressed: onStop, child: Text(t('मैं संभालूँगा', 'Take over'))),
+          ]),
+        ),
+      );
+}
+
+/// Something the AI may only do after a person allowed it.
+class _ApprovalBar extends StatelessWidget {
+  const _ApprovalBar(this.a, {required this.busy, required this.onDecide});
+  final Approval a;
+  final bool busy;
+  final ValueChanged<bool> onDecide;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Notice(
+          a.arguments.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
+          title: t('${a.agent} (AI) यह करना चाहता है: ${a.action}', '${a.agent} (AI) wants to: ${a.action}'),
+          action: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(children: [
+              Expanded(child: OutlinedButton(onPressed: busy ? null : () => onDecide(false), child: Text(t('मना करें', 'Refuse')))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(onPressed: busy ? null : () => onDecide(true), child: Text(t('मंज़ूर करें', 'Allow')))),
+            ]),
+          ),
+        ),
+      );
+}
+
 class _Day extends StatelessWidget {
   const _Day(this.at);
   final DateTime at;
@@ -494,7 +581,7 @@ class Bubble extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (m.note) Text(t('नोट, ${m.author ?? ''}', 'Note, ${m.author ?? ''}'), style: text.labelSmall!.copyWith(color: c.warn)),
+                  if (m.note) Text([t('नोट', 'Note'), ?m.author].join(', '), style: text.labelSmall!.copyWith(color: c.warn)),
                   if (m.out && !m.note && m.author != null) Text(m.author!, style: text.labelSmall!.copyWith(color: c.good)),
                   if (m.replyText != null) _quote(context),
                   ..._content(context),

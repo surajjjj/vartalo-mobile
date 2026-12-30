@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'push.dart';
 import 'screens/blocked.dart';
 import 'screens/login.dart';
 import 'screens/shell.dart';
@@ -20,8 +21,10 @@ Future<void> main() async {
   });
   await initializeDateFormatting();
   final state = AppState(prefs: await SharedPreferences.getInstance(), tokens: SecureTokenStore());
+  final push = state.push = Push(state);
   runApp(VartaloApp(state));
   state.start();
+  push.start();
 }
 
 class VartaloApp extends StatefulWidget {
@@ -53,7 +56,10 @@ class _VartaloAppState extends State<VartaloApp> with WidgetsBindingObserver {
       _left = DateTime.now();
       widget.state.live?.stop();
     }
-    if (s == AppLifecycleState.resumed) widget.state.live?.start();
+    if (s == AppLifecycleState.resumed) {
+      widget.state.live?.start();
+      widget.state.push?.tell();
+    }
     // Rights and announcements may have changed while the app was away.
     if (s == AppLifecycleState.resumed && widget.state.stage == Stage.ready && DateTime.now().difference(_left).inMinutes >= 5) widget.state.open();
   }
@@ -80,7 +86,7 @@ class _VartaloAppState extends State<VartaloApp> with WidgetsBindingObserver {
                 Stage.starting || Stage.loading => const _Splash(),
                 Stage.loggedOut => const LoginScreen(),
                 Stage.blocked => const BlockedScreen(),
-                Stage.ready => const Shell(),
+                Stage.ready => const PushOpener(child: Shell()),
               },
             );
           },

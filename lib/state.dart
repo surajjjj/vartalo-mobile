@@ -7,6 +7,7 @@ import 'api.dart';
 import 'config.dart';
 import 'live.dart';
 import 'models.dart';
+import 'push.dart';
 import 'strings.dart';
 
 /// Where the token is kept: Keystore on Android, Keychain on iPhone.
@@ -81,6 +82,9 @@ class AppState extends ChangeNotifier {
   /// Live inbox changes. Set while an organization with an inbox is open.
   Live? live;
   bool available = false;
+
+  /// Set by main(). Tests have none.
+  Push? push;
   int get numbers => tenant?.numbers ?? 0;
   bool get hasInbox => can('inbox.view') && live != null;
 
@@ -178,6 +182,7 @@ class AppState extends ChangeNotifier {
       await api.post('/auth/logout');
     } on ApiException {
       // Log out on this phone even without a network. The token ends by itself after 60 days.
+      push?.stopRinging();
     }
     _forget(null);
   }

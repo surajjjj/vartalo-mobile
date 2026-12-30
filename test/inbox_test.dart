@@ -123,7 +123,7 @@ void main() {
         '/tenant/conversations/c1/messages' => reply({'data': <Object>[], 'meta': {'next': null}}),
         '/tenant/inbox/summary' => reply({'data': {'mine': 1, 'unassigned': 0, 'all': 1, 'unread': 0, 'late': 0}}),
         '/tenant/dashboard' => reply(dashboard),
-        _ => reply(<String, Object>{}),
+        _ => reply({'message': 'Not found.'}, 404),
       };
     });
     await tester.pumpWidget(VartaloApp(state));

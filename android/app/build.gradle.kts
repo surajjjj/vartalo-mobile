@@ -19,6 +19,8 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures { resValues = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,6 +29,13 @@ android {
     defaultConfig {
         applicationId = brand["APPLICATION_ID"] as String
         manifestPlaceholders["appName"] = brand["APP_NAME"] as String
+        // Firebase starts from these before Flutter does, so that a tap on a notification works when the app is closed.
+        if (!(brand["FIREBASE_ANDROID_APP_ID"] as String?).isNullOrEmpty()) {
+            resValue("string", "google_app_id", brand["FIREBASE_ANDROID_APP_ID"] as String)
+            resValue("string", "google_api_key", brand["FIREBASE_ANDROID_API_KEY"] as String)
+            resValue("string", "gcm_defaultSenderId", brand["FIREBASE_SENDER_ID"] as String)
+            resValue("string", "project_id", brand["FIREBASE_PROJECT_ID"] as String)
+        }
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION

@@ -8,7 +8,9 @@ import '../widgets.dart';
 import 'organization.dart';
 import 'security.dart';
 import 'shell.dart';
+import 'profile.dart';
 import 'staff.dart';
+import 'teams.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -69,14 +71,14 @@ class HomeScreen extends StatelessWidget {
       Panel(children: [
         Row2(
           icon: Icons.people_outline_rounded, title: t('स्टाफ', 'Staff'), value: '${d.members}',
-          onTap: app.can('members.view') ? () => app.openTab('staff') : null,
+          onTap: app.can('members.view') ? () => open(const StaffScreen()) : null,
         ),
         if (d.pendingInvitations > 0)
           Row2(
             icon: Icons.mail_outline_rounded, title: t('न्योते जिनका जवाब बाकी है', 'Invitations waiting'), value: '${d.pendingInvitations}',
             onTap: app.has('members.invite') ? () => open(const InvitationsScreen()) : null,
           ),
-        Row2(icon: Icons.hub_outlined, title: t('टीमें', 'Teams'), value: '${d.teams}', onTap: app.can('teams.view') ? () => app.openTab('teams') : null),
+        Row2(icon: Icons.hub_outlined, title: t('टीमें', 'Teams'), value: '${d.teams}', onTap: app.can('teams.view') ? () => open(const TeamsScreen()) : null),
       ]),
       if (b != null) ...[
         SectionTitle(t('प्लान', 'Plan')),
@@ -114,6 +116,9 @@ class _Header extends StatelessWidget {
                 ]),
               ),
               if (many) Icon(Icons.unfold_more_rounded, color: Tones.lime, semanticLabel: t('कंपनी बदलें', 'Switch organization')),
+              IconButton(
+                tooltip: t('मेरा अकाउंट', 'My account'), iconSize: 30, color: Tones.onRail, icon: const Icon(Icons.account_circle_outlined),
+                onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ProfileScreen()))),
             ]),
           ),
         ),

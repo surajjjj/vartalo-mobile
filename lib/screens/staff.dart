@@ -301,10 +301,15 @@ class _MemberScreenState extends State<MemberScreen> with Submit {
 
 /// One text field in a sheet. Pops with the new text.
 class TextForm extends StatefulWidget {
-  const TextForm({super.key, required this.value, required this.label, this.maxLength, this.required = false});
+  const TextForm({super.key, required this.value, required this.label, this.maxLength, this.required = false, this.lines = 1, this.keyboard, this.save});
   final String value, label;
   final int? maxLength;
   final bool required;
+  final int lines;
+  final TextInputType? keyboard;
+
+  /// The words on the button, if not "Save".
+  final String? save;
 
   @override
   State<TextForm> createState() => _TextFormState();
@@ -331,8 +336,8 @@ class _TextFormState extends State<TextForm> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Field(label: widget.label, controller: _text, error: _error, maxLength: widget.maxLength, autofocus: true, capitals: TextCapitalization.words, action: TextInputAction.done, onSubmitted: _save),
-        FilledButton(onPressed: _save, child: Text(t('सेव करें', 'Save'))),
+        Field(label: widget.label, controller: _text, error: _error, maxLength: widget.maxLength, autofocus: true, lines: widget.lines, keyboard: widget.keyboard, capitals: widget.lines > 1 ? TextCapitalization.sentences : TextCapitalization.words, action: TextInputAction.done, onSubmitted: _save),
+        FilledButton(onPressed: _save, child: Text(widget.save ?? t('सेव करें', 'Save'))),
       ]);
 }
 

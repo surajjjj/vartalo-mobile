@@ -36,6 +36,9 @@ class Api {
 
   Future<Json> get(String path, [Map<String, String> query = const {}]) => _send('GET', path, query: query);
   Future<Json> post(String path, [Json body = const {}]) => _send('POST', path, body: body);
+
+  /// For the AI, which may think for almost a minute.
+  Future<Json> ask(String path, Json body) => _send('POST', path, body: body, timeout: const Duration(seconds: 75));
   Future<Json> put(String path, Json body) => _send('PUT', path, body: body);
   Future<Json> patch(String path, Json body) => _send('PATCH', path, body: body);
   Future<Json> delete(String path) => _send('DELETE', path);
@@ -43,7 +46,7 @@ class Api {
   Future<Json> upload(String path, String name, List<int> bytes) =>
       _run(path, (uri) => http.MultipartRequest('POST', uri)..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name)), timeout: const Duration(minutes: 3));
 
-  Future<Json> _send(String method, String path, {Json? body, Map<String, String> query = const {}}) => _run(path, (uri) {
+  Future<Json> _send(String method, String path, {Json? body, Map<String, String> query = const {}, Duration timeout = _timeout}) => _run(path, timeout: timeout, (uri) {
         final request = http.Request(method, query.isEmpty ? uri : uri.replace(queryParameters: query));
         if (body != null) {
           request.headers['Content-Type'] = 'application/json';

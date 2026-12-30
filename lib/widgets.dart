@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'crm_models.dart' show PageOf;
+import 'models.dart' show Named;
 import 'state.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -518,3 +523,293 @@ Future<T?> pickOne<T>(BuildContext context, {required String title, required Lis
           ),
       ]),
     );
+
+/// A list the server hands out in pages. Loads more while scrolling. A new [query] starts again.
+class Paged<T> extends StatefulWidget {
+  const Paged({super.key, required this.path, required this.make, required this.row, required this.empty, this.query = const {}, this.header, this.indent = 0});
+  final String path;
+  final Map<String, String> query;
+  final T Function(Json) make;
+  final Widget Function(BuildContext context, T item) row;
+  final Widget empty;
+  final Widget? header;
+  final double indent;
+
+  @override
+  State<Paged<T>> createState() => PagedState<T>();
+}
+
+class PagedState<T> extends State<Paged<T>> {
+  final _scroll = ScrollController();
+  List<T>? _items;
+  ApiException? _error;
+  int _page = 0, _pages = 1, _run = 0;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 500) _more();
+    });
+    reload();
+  }
+
+  @override
+  void didUpdateWidget(Paged<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path || !mapEquals(oldWidget.query, widget.query)) {
+      _items = null;
+      _error = null;
+      reload();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<PageOf<T>> _get(int page) async => PageOf(await AppScope.read(context).api.get(widget.path, {...widget.query, 'page': '$page'}), widget.make);
+
+  /// Loads as many pages again as are on the screen.
+  Future<void> reload() async {
+    final run = ++_run, wanted = _items == null ? 1 : _page;
+    try {
+      final items = <T>[];
+      var page = 0, pages = 1;
+      while (page < wanted && page < pages) {
+        final r = await _get(page + 1);
+        if (!mounted || run != _run) return;
+        items.addAll(r.items);
+        page++;
+        pages = r.pages;
+      }
+      setState(() {
+        _items = items;
+        _page = page;
+        _pages = pages;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || run != _run) return;
+      setState(() => _error = e);
+      if (_items != null) toast(context, errorText(e), bad: true);
+    }
+  }
+
+  Future<void> _more() async {
+    if (_loading || _items == null || _page >= _pages) return;
+    _loading = true;
+    final run = _run;
+    try {
+      final r = await _get(_page + 1);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _items!.addAll(r.items);
+        _page++;
+        _pages = r.pages;
+      });
+    } on ApiException {
+      // Scrolling again retries.
+    } finally {
+      _loading = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items, head = widget.header == null ? 0 : 1;
+    final more = _page < _pages;
+    return RefreshIndicator(
+      onRefresh: reload,
+      child: items == null || items.isEmpty
+          ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+              ?widget.header,
+              if (items != null)
+                widget.empty
+              else if (_error != null)
+                ErrorBlank(_error!, onRetry: () {
+                  setState(() => _error = null);
+                  reload();
+                })
+              else
+                const Loading(),
+            ])
+          : ListView.separated(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 96),
+              itemCount: head + items.length + (more ? 1 : 0),
+              separatorBuilder: (_, i) => i < head ? const SizedBox.shrink() : Divider(indent: widget.indent),
+              itemBuilder: (context, i) => i < head
+                  ? widget.header!
+                  : i - head == items.length
+                      ? Center(child: TextButton(onPressed: _more, child: Text(t('और दिखाएँ', 'Show more'))))
+                      : widget.row(context, items[i - head]),
+            ),
+    );
+  }
+}
+
+/// The dark bar of a list screen, whose title turns into a search field.
+class SearchBarTitle extends StatefulWidget implements PreferredSizeWidget {
+  const SearchBarTitle({super.key, required this.title, required this.hint, required this.onSearch, this.actions = const [], this.bottom});
+  final Widget title;
+  final String hint;
+  final ValueChanged<String> onSearch;
+  final List<Widget> actions;
+  final PreferredSizeWidget? bottom;
+
+  @override
+  Size get preferredSize => Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  State<SearchBarTitle> createState() => _SearchBarTitleState();
+}
+
+class _SearchBarTitleState extends State<SearchBarTitle> {
+  final _text = TextEditingController();
+  Timer? _typing;
+  bool _open = false;
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge!;
+    return AppBar(
+      titleSpacing: _open ? 0 : null,
+      bottom: widget.bottom,
+      leading: _open
+          ? IconButton(
+              tooltip: t('खोज बंद करें', 'Close search'),
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () {
+                _typing?.cancel();
+                _text.clear();
+                setState(() => _open = false);
+                widget.onSearch('');
+              })
+          : null,
+      title: _open
+          ? TextField(
+              controller: _text,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              style: style.copyWith(color: Tones.onRail),
+              cursorColor: Tones.lime,
+              decoration: InputDecoration(
+                filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: EdgeInsets.zero,
+                hintText: widget.hint, hintStyle: style.copyWith(color: Tones.onRailMuted),
+              ),
+              onChanged: (v) {
+                _typing?.cancel();
+                _typing = Timer(const Duration(milliseconds: 400), () => widget.onSearch(v.trim()));
+              },
+            )
+          : widget.title,
+      actions: [
+        if (!_open) IconButton(tooltip: t('खोजें', 'Search'), icon: const Icon(Icons.search_rounded), onPressed: () => setState(() => _open = true)),
+        ...widget.actions,
+      ],
+    );
+  }
+}
+
+/// Tabs under a bar. The label may carry a count.
+class TabRow<T> extends StatelessWidget {
+  const TabRow({super.key, required this.tabs, required this.value, required this.onChanged});
+  final List<(T, String)> tabs;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Tones.of(context);
+    return Material(
+      color: c.surface,
+      shape: Border(bottom: BorderSide(color: c.line)),
+      child: Row(children: [
+        for (final (id, label) in tabs)
+          Expanded(
+            child: Semantics(
+              selected: id == value,
+              button: true,
+              child: InkWell(
+                onTap: id == value ? null : () => onChanged(id),
+                child: Container(
+                  height: 50,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 3, color: id == value ? c.primary : Colors.transparent))),
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: id == value ? c.primary : c.muted)),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// A form row that opens a choice. Looks like [Field], but shows a picked value.
+class PickField extends StatelessWidget {
+  const PickField({super.key, required this.label, required this.value, required this.onTap, this.onClear, this.icon = Icons.expand_more_rounded, this.error});
+  final String label;
+  final String? value, error;
+  final VoidCallback? onTap, onClear;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Tones.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ExcludeSemantics(child: Text(label, style: text.titleSmall)),
+        const SizedBox(height: 6),
+        Semantics(
+          button: true,
+          label: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: InputDecorator(
+              decoration: InputDecoration(
+                errorText: error,
+                suffixIcon: value != null && onClear != null ? IconButton(tooltip: t('हटाएँ', 'Remove'), icon: const Icon(Icons.close_rounded), onPressed: onClear) : Icon(icon, color: c.muted),
+              ),
+              child: Text(value ?? t('चुनें', 'Choose'), maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodyLarge!.copyWith(color: value == null ? c.muted : null)),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A day and a time. Null when closed at either step.
+Future<DateTime?> pickMoment(BuildContext context, DateTime? now) async {
+  final start = now?.toLocal() ?? DateTime.now().add(const Duration(hours: 1));
+  final day = await pickDay(context, start);
+  if (day == null || !context.mounted) return null;
+  final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start));
+  return time == null ? null : DateTime(day.year, day.month, day.day, time.hour, time.minute);
+}
+
+Future<DateTime?> pickDay(BuildContext context, DateTime? now) {
+  final start = now?.toLocal() ?? DateTime.now();
+  return showDatePicker(context: context, initialDate: start, firstDate: DateTime(2020), lastDate: DateTime(DateTime.now().year + 10));
+}
+
+/// Pick a person or nobody. Null when closed, an empty text for nobody.
+Future<String?> pickNamed(BuildContext context, {required String title, required List<Named> from, String? selected, String? none}) =>
+    pickOne<String>(context, title: title, selected: selected ?? '', options: [('', none ?? t('कोई नहीं', 'Nobody')), for (final x in from) (x.id, x.name)]);
