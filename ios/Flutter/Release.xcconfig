@@ -1,0 +1,4 @@
+#include "Generated.xcconfig"
+BRAND_BUNDLE_ID=com.example.vartalo
+BRAND_NAME=Vartalo
+#include? "Brand.xcconfig"

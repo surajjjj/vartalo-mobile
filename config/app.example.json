@@ -1,0 +1,7 @@
+{
+  "APP_NAME": "Vartalo",
+  "SERVER_URL": "https://vartalo.example.com",
+  "SUPPORT_EMAIL": "support@example.com",
+  "SERVER_EDITABLE": false,
+  "APPLICATION_ID": "com.example.vartalo"
+}
