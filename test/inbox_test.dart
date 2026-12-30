@@ -49,6 +49,11 @@ const agent = {
 };
 
 void main() {
+  test('saved reply: {name} becomes the name of the customer', () {
+    final r = SavedReply({'shortcut': 'hi', 'text': 'Hi {name}, thank you {name}.'});
+    expect(r.textFor('Sunita Rao'), 'Hi Sunita Rao, thank you Sunita Rao.');
+  });
+
   test('live: signs in to the channel, answers pings, reports changes', () async {
     final socket = FakeSocket();
     Uri? address;

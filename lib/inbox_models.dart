@@ -131,6 +131,9 @@ class Message {
 
 class SavedReply {
   SavedReply(Json j) : shortcut = j['shortcut'], text = j['text'];
+
+  /// `{name}` in a saved reply stands for the customer's name.
+  String textFor(String customer) => text.replaceAll('{name}', customer);
   final String shortcut, text;
 }
 

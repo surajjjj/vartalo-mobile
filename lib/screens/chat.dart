@@ -242,7 +242,7 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
     if (!await act((api) async => o = InboxOptions((await api.get('/tenant/inbox/options'))['data'])) || !mounted) return;
     if (o!.replies.isEmpty) return toast(context, t('अभी कोई तैयार जवाब नहीं है। वेब पैनल में बनाएँ।', 'No saved replies yet. Add them in the web panel.'), bad: true);
     final text = await showSheet<String>(context, title: t('तैयार जवाब', 'Saved replies'), child: Panel(children: [
-      for (final r in o!.replies) Builder(builder: (context) => Row2(title: r.shortcut, subtitle: r.text, trailing: const SizedBox.shrink(), onTap: () => Navigator.pop(context, r.text))),
+      for (final r in o!.replies) Builder(builder: (context) => Row2(title: r.shortcut, subtitle: r.textFor(_c.name), trailing: const SizedBox.shrink(), onTap: () => Navigator.pop(context, r.textFor(_c.name)))),
     ]));
     if (text == null) return;
     setState(() => _text.text = _text.text.isEmpty ? text : '${_text.text} $text');
