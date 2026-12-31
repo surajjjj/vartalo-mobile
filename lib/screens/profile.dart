@@ -35,6 +35,13 @@ class _ProfileScreenState extends State<ProfileScreen> with Submit {
     }
   }
 
+  /// Both pages are on the website of the platform, where the app stores need them too.
+  Future<void> _page(String path) async {
+    final url = '${AppScope.read(context).api.server}/$path?lang=$lang';
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
+    if (!ok && mounted) toast(context, t('ब्राउज़र में खोलें: $url', 'Open in a browser: $url'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -85,6 +92,8 @@ class _ProfileScreenState extends State<ProfileScreen> with Submit {
                 if (!ok && context.mounted) toast(context, t('इस पते पर ईमेल करें: ${Config.supportEmail}', 'Write to ${Config.supportEmail}'));
               },
             ),
+          Row2(icon: Icons.privacy_tip_outlined, title: t('प्राइवेसी पॉलिसी', 'Privacy policy'), onTap: () => _page('privacy')),
+          Row2(icon: Icons.person_remove_outlined, title: t('अकाउंट हटाना', 'Delete my account'), onTap: () => _page('delete-account')),
           Row2(icon: Icons.description_outlined, title: t('लाइसेंस', 'Licences'), onTap: () => showLicensePage(context: context, applicationName: Config.appName)),
         ]),
         const SizedBox(height: 20),

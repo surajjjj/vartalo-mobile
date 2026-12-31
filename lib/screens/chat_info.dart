@@ -107,7 +107,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> with Submit {
                     : null),
               if (o.tags.isNotEmpty || _c.tags.isNotEmpty)
                 Row2(icon: Icons.sell_outlined, title: t('टैग', 'Tags'), value: _c.tags.isEmpty ? t('कोई नहीं', 'None') : _c.tags.map((x) => x.name).join(', '), onTap: reply ? () => _tags(o) : null),
-              Row2(icon: Icons.chat_outlined, title: t('किस नंबर पर', 'Your number'), value: _c.channel.address ?? _c.channel.name),
+              Row2(icon: Icons.chat_outlined, title: _c.channel.whatsapp ? t('किस नंबर पर', 'Your number') : t('कहाँ से लिखा', 'Wrote through'), value: _c.channel.whatsapp ? _c.channel.address ?? _c.channel.name : '${_c.channel.label}, ${_c.channel.name}'),
             ]),
             if (app.can('crm.view') || app.can('tickets.edit')) ...[
               SectionTitle(t('आगे का काम', 'What next')),

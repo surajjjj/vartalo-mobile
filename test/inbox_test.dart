@@ -171,4 +171,14 @@ void main() {
     expect(find.byIcon(Icons.send_rounded), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  test('a live chat has no 24 hours, and a closed Messenger chat gets no template', () {
+    Conversation on(Map<String, Object?> channel, {required bool open}) =>
+        Conversation({...chat(windowEnds: null), 'window_open': open, 'channel': {'id': 'n1', 'name': 'Web', 'address': null, 'status': 'connected', ...channel}});
+    final web = on({'type': 'webchat', 'can': {'label': 'Live chat', 'text_max': 4096, 'sends': ['text'], 'accept': ['image/png'], 'reacts': false, 'quotes': true, 'first': null}}, open: true);
+    expect((web.canWrite, web.channel.reacts, web.channel.first), (true, false, null));
+    expect(on({'type': 'messenger'}, open: false).canWrite, false);
+    // On WhatsApp the end time counts, whatever the flag said when the chat was loaded.
+    expect(on({'type': 'whatsapp'}, open: true).canWrite, false);
+  });
 }

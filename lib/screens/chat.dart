@@ -183,7 +183,7 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
   /// The text box closes at the moment the 24 hours end.
   void _watchWindow() {
     _windowEnd?.cancel();
-    if (_c.windowOpen) _windowEnd = Timer(_c.windowEnds!.difference(DateTime.now()) + const Duration(seconds: 1), () => setState(() {}));
+    if (_c.channel.whatsapp && _c.windowOpen) _windowEnd = Timer(_c.windowEnds!.difference(DateTime.now()) + const Duration(seconds: 1), () => setState(() {}));
   }
 
   Future<void> _send(Json body, {Message? replyTo}) async {
@@ -227,7 +227,7 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
 
   void _onTyping(String value) {
     setState(() {});
-    if (_note || value.isEmpty || !_c.windowOpen || DateTime.now().difference(_typed).inSeconds < 20) return;
+    if (_note || value.isEmpty || !_c.canWrite || DateTime.now().difference(_typed).inSeconds < 20) return;
     _typed = DateTime.now();
     _api.post('$_path/typing').ignore();
   }
@@ -296,9 +296,9 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
     final failed = m.out && m.status == 'failed';
     final choice = await pickOne<String>(context, title: t('इस मैसेज का क्या करना है', 'This message'), options: [
       if (failed && reply) ('retry', t('फिर से भेजें', 'Send again')),
-      if (reply && _c.windowOpen && !m.note && !failed) ('reply', t('इसका जवाब दें', 'Reply to it')),
+      if (reply && _c.canWrite && (_c.channel.quotes || _c.channel.comments) && !m.note && !failed) ('reply', t('इसका जवाब दें', 'Reply to it')),
       if (m.text?.isNotEmpty ?? false) ('copy', t('कॉपी करें', 'Copy')),
-      if (reply && _c.windowOpen && !m.note && !failed) for (final e in ['👍', '❤️', '🙏']) (e, t('$e भेजें', 'React with $e')),
+      if (reply && _c.canWrite && _c.channel.reacts && !m.note && !failed) for (final e in ['👍', '❤️', '🙏']) (e, t('$e भेजें', 'React with $e')),
     ]);
     if (choice == null || !mounted) return;
     switch (choice) {
@@ -413,7 +413,8 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
 
   Widget _composer() {
     final c = Tones.of(context);
-    final closed = !_c.windowOpen && !_note;
+    final channel = _c.channel;
+    final closed = !_c.canWrite && !_note;
     final style = Theme.of(context).textTheme;
     return Material(
       color: _note ? c.warnSoft : c.surface,
@@ -423,11 +424,11 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Row(children: [
-            _mode(t('ग्राहक को जवाब', 'Reply'), !_note, () => setState(() => _note = false)),
+            _mode(channel.comments ? t('सबके सामने जवाब', 'Public answer') : t('ग्राहक को जवाब', 'Reply'), !_note, () => setState(() => _note = false)),
             _mode(t('अंदरूनी नोट', 'Private note'), _note, () => setState(() => _note = true)),
             const Spacer(),
             IconButton(tooltip: t('AI से मदद', 'Ask the AI'), icon: Icon(Icons.auto_awesome_rounded, color: c.primary), onPressed: busy ? null : _assist),
-            if (!_note && !closed)
+            if (!_note && !closed && channel.whatsapp)
               IconButton(tooltip: t('टेम्पलेट', 'Template'), icon: const Icon(Icons.article_outlined), onPressed: busy ? null : _template),
           ]),
           if (_replyTo != null && !_note)
@@ -447,24 +448,32 @@ class _ChatScreenState extends State<ChatScreen> with Submit {
               padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(
-                  _c.windowEnds == null
+                  !channel.connected
+                      ? t('${channel.label} अभी जुड़ा नहीं है। आप अंदरूनी नोट लिख सकते हैं।', '${channel.label} is not connected. You can still write private notes.')
+                  : !channel.sendsText
+                      ? t('इस SMS सेवा से सिर्फ़ रजिस्टर किया टेक्स्ट जाता है। उसे वेब पैनल से भेजें।', 'This SMS service sends only registered texts. Send them from the web panel.')
+                  : !channel.whatsapp
+                      ? t('ग्राहक को लिखे काफ़ी समय हो गया। ${channel.label} पर अब जवाब तभी जाएगा जब वे फिर लिखें।', 'Too much time has passed since the customer wrote. ${channel.label} allows an answer only after they write again.')
+                  : _c.windowEnds == null
                       ? t('ग्राहक ने अभी तक नहीं लिखा। WhatsApp पर अभी सिर्फ़ मंज़ूर टेम्पलेट जा सकता है।', 'The customer has not written yet. WhatsApp allows only an approved template now.')
                       : t('ग्राहक के आखिरी मैसेज को 24 घंटे हो गए। WhatsApp पर अब सिर्फ़ मंज़ूर टेम्पलेट जा सकता है।', 'More than 24 hours have passed since the customer wrote. WhatsApp allows only an approved template now.'),
                   style: style.bodySmall,
                 ),
-                const SizedBox(height: 10),
-                FilledButton(onPressed: busy ? null : _template, child: Text(t('टेम्पलेट भेजें', 'Send a template'))),
+                if (channel.connected && channel.whatsapp) ...[
+                  const SizedBox(height: 10),
+                  FilledButton(onPressed: busy ? null : _template, child: Text(t('टेम्पलेट भेजें', 'Send a template'))),
+                ],
               ]),
             )
           else
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (!_note) IconButton(tooltip: t('फ़ोटो या फ़ाइल जोड़ें', 'Attach a photo or file'), icon: const Icon(Icons.attach_file_rounded), onPressed: busy ? null : _attach),
+              if (!_note && channel.files) IconButton(tooltip: t('फ़ोटो या फ़ाइल जोड़ें', 'Attach a photo or file'), icon: const Icon(Icons.attach_file_rounded), onPressed: busy ? null : _attach),
               IconButton(tooltip: t('तैयार जवाब', 'Saved replies'), icon: const Icon(Icons.bolt_rounded), onPressed: busy ? null : _savedReply),
               Expanded(
                 child: Semantics(
                   label: _note ? t('नोट लिखें', 'Write a note') : t('मैसेज लिखें', 'Write a message'),
                   child: TextField(
-                    controller: _text, focusNode: _focus, minLines: 1, maxLines: 5, maxLength: 4096, keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences, style: style.bodyLarge,
+                    controller: _text, focusNode: _focus, minLines: 1, maxLines: 5, maxLength: _note ? 4096 : channel.textMax, keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences, style: style.bodyLarge,
                     decoration: InputDecoration(
                       counterText: '', isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       hintText: _note ? t('सिर्फ़ स्टाफ को दिखेगा', 'Only staff will see this') : t('मैसेज लिखें', 'Write a message')),

@@ -29,6 +29,7 @@ const _errors = <String, (String, String)>{
   'not_yourself': ('आप अपनी पहुँच खुद बंद नहीं कर सकते।', 'You cannot suspend yourself.'),
   'plan_limit_reached': ('आपके प्लान की सीमा पूरी हो गई है। और जोड़ने के लिए बड़ा प्लान लें।', 'You have reached the limit of your plan. Upgrade to add more.'),
   'feature_unavailable': ('यह सुविधा आपके प्लान में नहीं है।', 'Your plan does not include this feature.'),
+  'demo_account': ('यह सबका साझा डेमो अकाउंट है, इसलिए यह बदला नहीं जा सकता।', 'This is a shared demo account, so this cannot be changed.'),
   'plan_ended': ('आपका प्लान खत्म हो गया है। अभी सब कुछ देख सकते हैं, पर कुछ बदल या भेज नहीं सकते।', 'Your plan has ended. You can read everything, but not change or send anything.'),
   'window_closed': ('ग्राहक के आखिरी मैसेज को 24 घंटे हो गए। अब सिर्फ़ टेम्पलेट भेज सकते हैं।', 'More than 24 hours have passed since the customer wrote. Send a template instead.'),
   'opted_out': ('इस ग्राहक ने प्रचार के मैसेज लेने से मना किया है।', 'This customer does not want marketing messages.'),

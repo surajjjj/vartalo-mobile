@@ -25,7 +25,7 @@ New accounts, invitations and password links open on the website.
 
 ## Set up
 
-1. Install Flutter 3.50 or later. iPhone builds need a Mac with Xcode.
+1. Install Flutter 3.50 or later. iPhone builds need Xcode 26 or later, on a Mac or on Codemagic (see `docs/CODEMAGIC.md`).
 2. `cp config/app.example.json config/app.json` and fill it in. This is the only place with a brand, a server address or an application id. It is not in git.
 3. Android release signing: put `android/key.properties` in place with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
 
@@ -50,7 +50,7 @@ The server's part is in `docs/PUSH.md` of the platform. For the app, copy these 
 | `FIREBASE_IOS_APP_ID` | | `GOOGLE_APP_ID` |
 | `FIREBASE_IOS_API_KEY` | | `API_KEY` |
 
-The application id in Firebase must be the same as `APPLICATION_ID`. For iPhone, also turn on Push Notifications for the Runner target in Xcode, under Signing & Capabilities, and upload an APNs key to Firebase.
+The application id in Firebase must be the same as `APPLICATION_ID`. For iPhone, also turn on Push Notifications for the App ID in the Apple Developer account, make its provisioning profile again, and upload an APNs key to Firebase. The build asks Apple for the push permission only when `FIREBASE_IOS_APP_ID` is filled in.
 
 ## Build
 
@@ -80,5 +80,6 @@ flutter analyze && flutter test
 | `lib/live.dart` | Live connection to the inbox (Pusher protocol) |
 | `lib/screens/` | One file for each part |
 | `tool/` | Build, icons, font |
+| `codemagic.yaml` | Cloud builds for Android and iPhone |
 
 Font: Anek Devanagari, SIL Open Font License, with its line height metrics changed by `tool/font.py`.

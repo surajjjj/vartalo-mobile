@@ -10,10 +10,29 @@ class Tag {
 }
 
 class Channel {
-  Channel(Json j) : id = j['id'], name = j['name'], address = j['address'], connected = j['status'] == 'connected';
-  final String id, name;
+  Channel(Json j)
+      : id = j['id'],
+        name = j['name'],
+        address = j['address'],
+        connected = j['status'] == 'connected',
+        type = j['type'] ?? 'whatsapp',
+        label = j['can']?['label'] ?? 'WhatsApp',
+        sendsText = (j['can']?['sends'] as List?)?.contains('text') ?? true,
+        files = (j['can']?['accept'] as List?)?.isNotEmpty ?? true,
+        reacts = j['can']?['reacts'] ?? true,
+        quotes = j['can']?['quotes'] ?? true,
+        first = j['can'] == null ? 'template' : j['can']['first'],
+        textMax = j['can']?['text_max'] ?? 4096;
+  final String id, name, type, label;
   final String? address;
-  final bool connected;
+
+  /// What the first message to somebody has to be, or null when only the customer can begin.
+  final String? first;
+  final bool connected, sendsText, files, reacts, quotes;
+  final int textMax;
+
+  bool get whatsapp => type == 'whatsapp';
+  bool get comments => type.endsWith('_comments');
 }
 
 class Conversation {
@@ -37,6 +56,7 @@ class Conversation {
         lastStatus = j['last_message']?['status'],
         lastAt = _date(j['last_message']?['at']) ?? _date(j['created_at'])!,
         windowEnds = _date(j['window_expires_at']),
+        _open = j['window_open'] ?? false,
         dueAt = _date(j['reply_due_at']);
   final String id, status, priority, contactId, name;
   final String? phone, username, preview, previewType, lastStatus;
@@ -48,8 +68,14 @@ class Conversation {
   final DateTime lastAt;
   final DateTime? windowEnds, dueAt;
 
-  /// From the end time, not the server's flag, so that it stays right while the chat is open.
-  bool get windowOpen => windowEnds?.isAfter(DateTime.now()) ?? false;
+  final bool _open;
+
+  /// WhatsApp: from the end time, not the server's flag, so that it stays right while the chat is open.
+  /// Every other channel has its own rule, or none, and the server knows it.
+  bool get windowOpen => channel.whatsapp ? windowEnds?.isAfter(DateTime.now()) ?? false : _open;
+
+  /// Whether a person can write freely now.
+  bool get canWrite => channel.connected && channel.sendsText && windowOpen;
   bool get late => dueAt?.isBefore(DateTime.now()) ?? false;
 
   String get previewText {

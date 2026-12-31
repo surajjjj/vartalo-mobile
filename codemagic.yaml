@@ -1,0 +1,97 @@
+# Builds on codemagic.io. The steps are in docs/CODEMAGIC.md. No password or key belongs in this file.
+workflows:
+  android-test:
+    name: Android - APK for testing
+    max_build_duration: 45
+    environment:
+      flutter: 3.50.4
+      java: 17
+    scripts:
+      - name: Packages, code check and tests
+        script: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build
+        script: sh tool/build.sh apk
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
+
+  android-store:
+    name: Android - bundle for Google Play
+    max_build_duration: 45
+    environment:
+      flutter: 3.50.4
+      java: 17
+      # The name you give the keystore in Codemagic.
+      android_signing:
+        - vartalo_keystore
+    scripts:
+      - name: Signing
+        script: |
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$CM_KEYSTORE_PATH" "$CM_KEYSTORE_PASSWORD" "$CM_KEY_ALIAS" "$CM_KEY_PASSWORD" > android/key.properties
+      - name: Packages and tests
+        script: |
+          flutter pub get
+          flutter test
+      - name: Build
+        script: sh tool/build.sh appbundle --build-number="$((PROJECT_BUILD_NUMBER + 10))"
+    artifacts:
+      - build/app/outputs/bundle/release/app-release.aab
+
+  ios-check:
+    name: iPhone - check that it compiles (no Apple account needed)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.50.4
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Build without signing
+        script: |
+          flutter pub get
+          sh tool/build.sh ios --no-codesign
+    artifacts:
+      - build/ios/iphoneos/*.app
+
+  ios-store:
+    name: iPhone - TestFlight and App Store
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      # The name you give the App Store Connect API key in Codemagic.
+      app_store_connect: vartalo_app_store_key
+    environment:
+      flutter: 3.50.4
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        # Must be the same as APPLICATION_ID in config/app.json.
+        bundle_identifier: com.example.vartalo
+    scripts:
+      - name: Name and bundle id
+        script: |
+          sh tool/build.sh brand
+          # The signing tool reads the project file only, so it needs the id itself there.
+          id=$(sed -n 's/^BRAND_BUNDLE_ID=//p' ios/Flutter/Brand.xcconfig)
+          sed -i '' "s/\$(BRAND_BUNDLE_ID)/$id/" ios/Runner.xcodeproj/project.pbxproj
+      - name: Signing
+        script: xcode-project use-profiles
+      - name: Packages and tests
+        script: |
+          flutter pub get
+          flutter test
+      - name: Build
+        script: sh tool/build.sh ipa --build-number="$((PROJECT_BUILD_NUMBER + 10))" --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Uploads the build. It appears in TestFlight for your own team after Apple has processed it.
+        submit_to_testflight: false
+        submit_to_app_store: false

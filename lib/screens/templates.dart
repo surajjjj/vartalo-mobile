@@ -194,7 +194,7 @@ class _NewChatScreenState extends State<NewChatScreen> with Submit {
         body: Loader<InboxOptions>(
           load: (api) async => InboxOptions((await api.get('/tenant/inbox/options'))['data']),
           builder: (context, o, _) {
-            final channels = [for (final c in o.channels) if (c.connected) c];
+            final channels = [for (final c in o.channels) if (c.connected && c.first == 'template') c];
             if (channels.isEmpty) {
               return [Blank(icon: Icons.phonelink_setup_rounded, title: t('WhatsApp नंबर अभी नहीं जुड़ा', 'No WhatsApp number yet'), text: t('वेब पैनल की सेटिंग से नंबर जोड़ें।', 'Connect a number in the settings of the web panel.'))];
             }
